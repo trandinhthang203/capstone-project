@@ -29,7 +29,7 @@ settings = Settings()
 # with open(BASE_DIR / 'system_prompts.yaml', 'r', encoding='utf-8') as file:
 #     system_prompt = yaml.safe_load(file)
 
-with open(os.path.join(path, 'supervisor_agent.yaml'), 'r', encoding='utf-8') as file:
-    supervisor_prompt = yaml.safe_load(file)
+# with open(os.path.join(path, 'supervisor_agent.yaml'), 'r', encoding='utf-8') as file:
+#     supervisor_prompt = yaml.safe_load(file)
 
-__all__ = ['settings', 'supervisor_prompt']
+__all__ = ['settings']
