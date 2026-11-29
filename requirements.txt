@@ -41,4 +41,6 @@ ragas>=0.2.0
 mem0ai
 sentence_transformers
 fastembed
+qdrant-client
+PyMuPDF
 

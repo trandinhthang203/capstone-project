@@ -11,13 +11,13 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.types import interrupt
 
 # from app.agents.base.memory import recall, remember
-from app.agents.base.retrieval import retrieve_legal
 from app.agents.base.state import AgentState, QueryUnderstanding, StreamEvent
 from app.agents.base.utils import emit, _text, _normalize_procedure_text, _timed
 from app.agents.SQLAgent import aquery_database
 from app.helpers.utils.common import _create_llm, build_llm_messages, invoke_llm_text
 from app.prompts.loader import load_system_prompt
 from scripts.ingestion.indexing import PAYLOAD_INDEX_FIELDS, search_procedures
+from scripts.ingestion.legal import search_legal
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,7 @@ async def understand_query(state: AgentState) -> dict[str, Any]:
     prompt = load_system_prompt("understand_query")
     llm = _create_llm().with_structured_output(QueryUnderstanding)
     context = state.get("history_summary", "")
+
     # Memory tạm thời để trống; đổi lại thành state.get(...) khi bật Mem0.
     memory = ""
     messages = state.get("messages", [])
@@ -246,7 +247,7 @@ async def ask_clarify(state: AgentState) -> dict[str, Any]:
             update["selected_procedure_name"] = str(selected.get("name") or "")
     return update
 
-async def procedure(state: AgentState) -> dict[str, Any]:
+async def procedure_retrieval(state: AgentState) -> dict[str, Any]:
     """Answer a procedure question using the HITL-confirmed procedure code."""
     started = time.perf_counter()
     await emit(StreamEvent("progress", "procedure", "Đang truy vấn dữ liệu thủ tục hành chính"))
@@ -287,7 +288,15 @@ async def procedure(state: AgentState) -> dict[str, Any]:
 async def legal_retrieval(state: AgentState) -> dict[str, Any]:
     started = time.perf_counter()
     await emit(StreamEvent("progress", "legal_retrieval", "Đang tra cứu văn bản pháp luật"))
-    results = await retrieve_legal(state["rewritten_query"], state.get("entities", {}))
+    query = (state.get("rewritten_query") or state.get("user_input") or "").strip()
+    entities = state.get("entities", {})
+    filters = entities.get("legal_metadata_filter") if isinstance(entities, dict) else None
+    top_k = max(1, int(os.getenv("LEGAL_RETRIEVAL_TOP_K", "8")))
+    results = await asyncio.to_thread(search_legal, query, top_k, filters)
+    await emit(StreamEvent(
+        "result", "legal_retrieval", f"Tìm thấy {len(results)} đoạn văn bản pháp luật",
+        {"result_count": len(results)},
+    ))
     return {"legal_results": results, "node_timings_ms": _timed("legal_retrieval", started, state)}
 
 async def context_builder(state: AgentState) -> dict[str, Any]:
